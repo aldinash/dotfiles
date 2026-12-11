@@ -5,3 +5,7 @@ elif [[ -x /usr/local/bin/brew ]]; then
 fi
 [[ -f "$HOME/.config/dotfiles/shell/path.sh" ]] &&
   source "$HOME/.config/dotfiles/shell/path.sh"
+
+
+# Added by Antigravity CLI installer
+export PATH="/Users/aldinash/.local/bin:$PATH"

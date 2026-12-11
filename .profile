@@ -13,3 +13,7 @@ case $- in
     fi
     ;;
 esac
+
+
+# Added by Antigravity CLI installer
+export PATH="/Users/aldinash/.local/bin:$PATH"

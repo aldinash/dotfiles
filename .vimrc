@@ -80,6 +80,7 @@ function! s:LspSetup() abort
         \ name: 'clangd',
         \ filetype: ['c', 'cpp'],
         \ path: 'clangd',
+        \ runUnlessSearch: ['.disable-clangd'],
         \ args: [
         \   '--background-index',
         \   '--header-insertion=never',
@@ -107,16 +108,47 @@ function! s:LspAttached() abort
   let b:lsp_attached = 1
 endfunction
 
-" Format on save through clangd (uses the project's .clang-format).
+" Format on save using the clang-format binary for 2911 and ~/aoc26 (its
+" .clang-format needs clang-format 22+, newer than Apple's clangd), otherwise
+" through clangd.
+" Both use the project's .clang-format when present.
 " Turn off for a session with  :let g:format_on_save = 0
 let g:format_on_save = 1
 
 function! s:FormatOnSave() abort
-  if get(g:, 'format_on_save', 0) && get(b:, 'lsp_attached', 0)
-    let l:view = winsaveview()
-    silent! LspFormat
-    call winrestview(l:view)
+  if !get(g:, 'format_on_save', 0)
+    return
   endif
+  let l:view = winsaveview()
+  try
+    let l:path = expand('%:p')
+    if stridx(l:path, expand('~/leetcode/cpp/2911.minimum-changes-to-make-k-semi-palindromes/')) == 0
+          \ || stridx(l:path, expand('~/aoc26/')) == 0
+      if !executable('clang-format')
+        echohl WarningMsg
+        echom 'Format on save: clang-format is not on PATH'
+        echohl None
+        return
+      endif
+      let l:formatted = systemlist('clang-format --assume-filename=' . shellescape(expand('%:p')), getline(1, '$'))
+      if v:shell_error || empty(l:formatted)
+        echohl WarningMsg
+        echom 'Format on save: clang-format failed; buffer left unchanged'
+        echohl None
+        return
+      endif
+      if l:formatted !=# getline(1, '$')
+        call setline(1, l:formatted)
+        if line('$') > len(l:formatted)
+          call deletebufline(bufnr(), len(l:formatted) + 1, '$')
+        endif
+      endif
+    elseif get(b:, 'lsp_attached', 0)
+      silent! LspFormat
+    endif
+  finally
+    call winrestview(l:view)
+  endtry
 endfunction
 
 augroup vimrc_lsp
@@ -124,6 +156,8 @@ augroup vimrc_lsp
   autocmd User LspSetup    call s:LspSetup()
   autocmd User LspAttached call s:LspAttached()
   autocmd BufWritePre *.hpp,*.cpp,*.h,*.cc,*.c call s:FormatOnSave()
+  " Typing '#' keeps the current indent instead of jumping to column 0
+  autocmd FileType c,cpp setlocal cinkeys-=0# indentkeys-=0#
 augroup END
 
 " ---------------------------------------------------------------------------
@@ -135,5 +169,8 @@ nnoremap <silent> <leader>tt :botright call term_start(&shell, #{cwd: isdirector
 tnoremap <Esc><Esc> <C-\><C-n>
 
 " ---------------------------------------------------------------------------
-" No syntax highlighting for C++ files inside ~/leetcode
-autocmd FileType cpp if expand('%:p') =~# '^' . expand('~/leetcode/') | setlocal syntax=off | endif
+" Use normal syntax highlighting for all LeetCode problems.
+" Clear the old override when reloading this config.
+augroup vimrc_leetcode_syntax
+  autocmd!
+augroup END
